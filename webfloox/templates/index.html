@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Welcome Page</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+    <link rel="stylesheet" href="/static/css/styles.css">
+    <script src="https://ajax.googleapis.com/ajax/libs/jquery/3.5.1/jquery.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.3/css/all.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css"
+        integrity="sha384-k6vP0kho8N9+9/6p1eE7k2R9eJzkBBBgGmI7mjZ5nLXzR10fpYJbIbtVot1AD8Fp" crossorigin="anonymous">
+
+    <iframe name="hidden_iframe" id="hidden_iframe" style="display: none;"></iframe>
+
+</head>
+
+<body>
+    <header>
+        <h1>Welcome to Our Movie Site!</h1>
+        <nav>
+            {% if user %}
+            <span>Hello, {{ user.username }}!</span>
+            <a href="/logout">Logout</a>
+            {% else %}
+            <a href="/login">Login</a>
+            <a href="/signup">Sign Up</a>
+            {% endif %}
+        </nav>
+        <img src="/static/img/logo.svg" alt="Logo" class="logo">
+        <form action="/search_movie/" id="searchForm">
+            <input type="text" id="movieSearch" name="title" placeholder=" typing a movie title...">
+            <input type="hidden" id="movieId" name="id">
+            <ul id="suggestions"></ul>
+            <button type="submit">Search</button>
+
+            <div>
+
+            </div>
+        </form>
+        </div>
+    </header>
+
+    <main>
+        <section class="movies-display">
+            <h2>Recommendations</h2>
+            <div class="movies">
+                {% for movie in movies %}
+
+                
+                <a href="/search_movie?id={{ movie.id }}" class="movie-link">
+                    <div class="movie">
+                        <img src="{{ movie.poster_url }}" alt="{{ movie.title }}">
+                        <h3>{{ movie.title }}</h3>
+                        <p>Release Date: {{ movie.release_date }}</p>
+                        <form action="/toggle-like" method="post" target="hidden_iframe" class="like-button">
+                           
+                            <input type="checkbox" name="liked" id="like-checkbox-{{ movie.id }}" class="like-checkbox"
+                                value="true" {{ "checked" if user_has_liked else "" }} onchange="this.form.submit()">
+                        
+                            <label for="like-checkbox-{{ movie.id }}">&#10084;</label>
+                            <input type="hidden" name="movie_title" value="{{ movie.title }}">
+                            <input type="hidden" name="user_id" value="{{ user_id }}">
+                        </form>
+                    </div>
+
+                </a>
+                {% endfor %}
+            </div>
+
+            <h2>Now Playing</h2>
+            <div class="movies">
+                {% for movie in now_movies %}
+                 <a href="/search_movie?id={{ movie.id }}" class="movie-link">
+                    <div class="movie">
+                        <img src="{{ movie.poster_url }}" alt="{{ movie.title }}">
+                        <h3>{{ movie.title }}</h3>
+                        <p>Release Date: {{ movie.release_date }}</p>
+
+                        <form action="/toggle-like" method="post" target="hidden_iframe" class="like-button">
+                             <input type="checkbox" name="liked" id="like-checkbox-{{ movie.id }}" class="like-checkbox"
+                                value="true" {{ "checked" if user_has_liked else "" }} onchange="this.form.submit()">
+                             <label for="like-checkbox-{{ movie.id }}">&#10084;</label>
+                            <input type="hidden" name="movie_title" value="{{ movie.title }}">
+                            <input type="hidden" name="user_id" value="{{ user_id }}">
+                        </form>
+                    </div>
+
+                </a>
+                {% endfor %}
+            </div>
+        </section>
+    </main>
+
+    <script>
+        document.getElementById('movieSearch').addEventListener('input', async (event) => {
+            const query = event.target.value;
+            if (query.length > 2) {
+                const apiKey = 'b7cd3340a794e5a2f35e3abb820b497f'; 
+                const response = await fetch(`https://api.themoviedb.org/3/search/movie?api_key=${apiKey}&query=${encodeURIComponent(query)}`);
+
+                if (response.ok) {
+                    const data = await response.json();
+                    const movies = data.results;
+                    displaySuggestions(movies);
+                } else {
+                    console.error('Failed to fetch suggestions.');
+                    document.getElementById('suggestions').innerHTML = '';
+                }
+            } else {
+                document.getElementById('suggestions').innerHTML = '';  
+            }
+        });
+
+        document.getElementById('movieSearch').addEventListener('input', async (event) => {
+            const query = event.target.value;
+            if (query.length > 2) {
+                
+            } else {
+                document.getElementById('suggestions').innerHTML = '';  
+                document.getElementById('submitBtn').disabled = true;  
+            }
+        });
+
+        function displaySuggestions(movies) {
+            const suggestionsElement = document.getElementById('suggestions');
+            suggestionsElement.innerHTML = '';  
+
+            movies.forEach(movie => {
+                const li = document.createElement('li');
+                li.textContent = movie.title; 
+                li.classList.add('suggestion-item');
+                li.addEventListener('click', function () {
+                    document.getElementById('movieSearch').value = movie.title;  
+                    document.getElementById('movieId').value = movie.id; 
+                    suggestionsElement.innerHTML = '';  
+                    document.getElementById('submitBtn').disabled = false;  
+                });
+                suggestionsElement.appendChild(li);
+            });
+        }
+
+        document.getElementById('searchForm').addEventListener('submit', function (event) {
+            event.preventDefault(); // Prevent the default form submission
+            const movieId = document.getElementById('movieId').value;
+            if (movieId) {
+                // If movieId is present, redirect to the search_movie endpoint with the ID as a query parameter
+                window.location.href = `/search_movie/?id=${movieId}`;
+            } else {
+                // If no movieId is present, ensure user selects a movie from suggestions
+                alert("Please select a movie from the suggestions.");
+            }
+        });
+
+
+
+
+    </script>
+
+
+</body>

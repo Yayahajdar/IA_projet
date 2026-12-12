@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>{{ movie.title }}</title>
+    <link rel="stylesheet" href="/static/css/car.css">
+</head>
+<body>
+    <!-- Movie Details -->
+    <div class="movie-details">
+        <h1>{{ movie.title }}</h1>
+        <img src="{{ movie.poster_url }}" alt="{{ movie.title }} poster">
+        <p>{{ movie.overview }}</p>
+        <p><strong>Release Date:</strong> {{ movie.release_date }}</p>
+        <p><strong>Rating:</strong> {{ movie.vote_average }}/10</p>
+    </div>
+
+    <!-- Similar Movies -->
+    <h2>Similar Movies</h2>
+    <div class="movie-container">
+        {% for movie in movies %}
+        <a href="/search_movie?id={{ movie.id }}" class="movie-card">
+            <img src="https://image.tmdb.org/t/p/w500{{ movie.poster_path }}" alt="{{ movie.title }} poster">
+            <h3>{{ movie.title }}</h3>
+            <p>{{ movie.overview | truncate(100) }}</p>
+        </a>
+        {% endfor %}
+    </div>
+
+    <!-- Recommendations -->
+    <h2>Recommendations</h2>
+    <div class="movie-container">
+        {% for rmovie in moviesr %}
+        <a href="/search_movie?id={{ rmovie.id }}" class="movie-card">
+            <img src="{{ rmovie.poster_url }}" alt="{{ movie.title }} poster">
+            <h2>{{ rmovie.title }}</h2>
+            <p>{{ rmovie.overview | truncate(100) }}</p>
+        </a>
+        {% endfor %}
+    </div>
+</body>
+</html>
