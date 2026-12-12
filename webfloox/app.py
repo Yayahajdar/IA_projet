@@ -111,6 +111,26 @@ def get_db_connection():
 @app.route('/users', methods=['GET'])
 def get_users():
     conn = get_db_connection()
+    def init_db():
+    try:
+        conn = get_db_connection()
+        cur = conn.cursor()
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS users (
+                id SERIAL PRIMARY KEY,
+                username VARCHAR(100) UNIQUE NOT NULL,
+                password TEXT NOT NULL,
+                email VARCHAR(150) UNIQUE NOT NULL
+            );
+        """)
+        conn.commit()
+        cur.close()
+        conn.close()
+    except Exception as e:
+        print("Database init warning:", e)
+
+init_db()
+
     cur = conn.cursor(cursor_factory=psycopg2.extras.DictCursor)
     cur.execute('SELECT * FROM users;')
     users = cur.fetchall()
