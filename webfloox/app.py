@@ -12,12 +12,46 @@ app = Flask(__name__)
 app.secret_key = 'A2310!'
 
 TMDB_API_KEY = os.getenv('TMDB_API_KEY', 'b7cd3340a794e5a2f35e3abb820b497f')
+IMAGE_BASE_URL = "https://image.tmdb.org/t/p/w500"
+
+
+def get_db_connection():
+    database_url = os.getenv("DATABASE_URL")
+    if database_url:
+        return psycopg2.connect(database_url)
+    username = 'postgres'
+    password = 'A2310'
+    hostname = 'localhost'
+    db = 'netfloox'
+    sslmode = "require"
+    conn_string = f"host={hostname} dbname={db} user={username} password={password} sslmode={sslmode}"
+    return psycopg2.connect(conn_string)
+
+
+def init_db():
+    try:
+        conn = get_db_connection()
+        cur = conn.cursor()
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS users (
+                id SERIAL PRIMARY KEY,
+                username VARCHAR(100) UNIQUE NOT NULL,
+                password TEXT NOT NULL,
+                email VARCHAR(150) UNIQUE NOT NULL
+            );
+        """)
+        conn.commit()
+        cur.close()
+        conn.close()
+    except Exception as e:
+        print("Database init warning:", e)
+
+
+init_db()
 
 
 def fetch_current_month_movies_to_df_with_posters(api_key):
     base_url = "https://api.themoviedb.org/3"
-    image_base_url = "https://image.tmdb.org/t/p/w500"
-
     current_date = datetime.now()
     year = current_date.year
     month = current_date.month
@@ -36,7 +70,7 @@ def fetch_current_month_movies_to_df_with_posters(api_key):
 
     movie_details_list = []
     for movie in movies:
-        poster_url = f"{image_base_url}{movie['poster_path']}" if movie.get('poster_path') else None
+        poster_url = f"{IMAGE_BASE_URL}{movie['poster_path']}" if movie.get('poster_path') else None
         movie_details_list.append({
             'id': movie.get('id'),
             'title': movie.get('title'),
@@ -50,15 +84,13 @@ def fetch_current_month_movies_to_df_with_posters(api_key):
 
 def search_tmdb_movies(query, api_key):
     base_url = "https://api.themoviedb.org/3/search/movie"
-    image_base_url = "https://image.tmdb.org/t/p/w500"
-
     response = requests.get(base_url, params={"api_key": api_key, "query": query}, timeout=10)
     if response.status_code != 200:
         return []
 
     results = []
     for movie in response.json().get('results', []):
-        poster_url = f"{image_base_url}{movie['poster_path']}" if movie.get('poster_path') else None
+        poster_url = f"{IMAGE_BASE_URL}{movie['poster_path']}" if movie.get('poster_path') else None
         results.append({
             'id': movie.get('id'),
             'title': movie.get('title'),
@@ -67,6 +99,16 @@ def search_tmdb_movies(query, api_key):
             'overview': movie.get('overview')
         })
     return results
+
+
+def fetch_movie_details(movie_id, api_key):
+    url = f"https://api.themoviedb.org/3/movie/{movie_id}"
+    response = requests.get(url, params={"api_key": api_key}, timeout=10)
+    if response.status_code != 200:
+        return None
+    data = response.json()
+    data['poster_url'] = f"{IMAGE_BASE_URL}{data['poster_path']}" if data.get('poster_path') else None
+    return data
 
 
 @app.route("/")
@@ -95,42 +137,21 @@ def search():
     return render_template("index.html", movies=movies_list, query=query)
 
 
-def get_db_connection():
-    database_url = os.getenv("DATABASE_URL")
-    if database_url:
-        return psycopg2.connect(database_url)
-    username = 'postgres'
-    password = 'A2310'
-    hostname = 'localhost'
-    db = 'netfloox'
-    sslmode = "require"
-    conn_string = f"host={hostname} dbname={db} user={username} password={password} sslmode={sslmode}"
-    return psycopg2.connect(conn_string)
+@app.route("/movie/<int:movie_id>")
+@app.route("/movie_details/<int:movie_id>")
+@app.route("/movie_details")
+@app.route("/movie_details.html")
+def movie_details(movie_id=None):
+    if movie_id is None:
+        movie_id = request.args.get("id") or request.args.get("movie_id")
+
+    movie = fetch_movie_details(movie_id, TMDB_API_KEY) if movie_id else None
+    return render_template("movie_details.html", movie=movie)
 
 
 @app.route('/users', methods=['GET'])
 def get_users():
     conn = get_db_connection()
-    def init_db():
-    try:
-        conn = get_db_connection()
-        cur = conn.cursor()
-        cur.execute("""
-            CREATE TABLE IF NOT EXISTS users (
-                id SERIAL PRIMARY KEY,
-                username VARCHAR(100) UNIQUE NOT NULL,
-                password TEXT NOT NULL,
-                email VARCHAR(150) UNIQUE NOT NULL
-            );
-        """)
-        conn.commit()
-        cur.close()
-        conn.close()
-    except Exception as e:
-        print("Database init warning:", e)
-
-init_db()
-
     cur = conn.cursor(cursor_factory=psycopg2.extras.DictCursor)
     cur.execute('SELECT * FROM users;')
     users = cur.fetchall()
@@ -208,3 +229,4 @@ def index():
 
 if __name__ == '__main__':
     app.run(debug=True)
+
