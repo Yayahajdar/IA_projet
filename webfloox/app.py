@@ -82,71 +82,97 @@ def fetch_current_month_movies_to_df_with_posters(api_key):
     return pd.DataFrame(movie_details_list)
 
 
-def search_tmdb_movies(query, api_key):
-    base_url = "https://api.themoviedb.org/3/search/movie"
-    response = requests.get(base_url, params={"api_key": api_key, "query": query}, timeout=10)
+def fetch_now_playing_movies(api_key):
+    url = "https://api.themoviedb.org/3/movie/now_playing"
+    response = requests.get(url, params={"api_key": api_key}, timeout=10)
     if response.status_code != 200:
         return []
 
-    results = []
+    movies = []
     for movie in response.json().get('results', []):
         poster_url = f"{IMAGE_BASE_URL}{movie['poster_path']}" if movie.get('poster_path') else None
-        results.append({
+        movies.append({
             'id': movie.get('id'),
             'title': movie.get('title'),
             'release_date': movie.get('release_date'),
             'poster_url': poster_url,
             'overview': movie.get('overview')
         })
-    return results
+    return movies
 
 
-def fetch_movie_details(movie_id, api_key):
-    url = f"https://api.themoviedb.org/3/movie/{movie_id}"
-    response = requests.get(url, params={"api_key": api_key}, timeout=10)
-    if response.status_code != 200:
-        return None
-    data = response.json()
-    data['poster_url'] = f"{IMAGE_BASE_URL}{data['poster_path']}" if data.get('poster_path') else None
-    return data
+def get_movie_full_context(movie_id, api_key):
+    base_url = f"https://api.themoviedb.org/3/movie/{movie_id}"
+    res = requests.get(base_url, params={"api_key": api_key}, timeout=10)
+    if res.status_code != 200:
+        return None, [], []
+
+    movie = res.json()
+    movie['poster_url'] = f"{IMAGE_BASE_URL}{movie['poster_path']}" if movie.get('poster_path') else None
+
+    # Similar Movies
+    sim_res = requests.get(f"{base_url}/similar", params={"api_key": api_key}, timeout=10)
+    similar_movies = sim_res.json().get('results', [])[:8] if sim_res.status_code == 200 else []
+
+    # Recommended Movies
+    rec_res = requests.get(f"{base_url}/recommendations", params={"api_key": api_key}, timeout=10)
+    recommended_movies = []
+    if rec_res.status_code == 200:
+        for rmovie in rec_res.json().get('results', [])[:8]:
+            rmovie['poster_url'] = f"{IMAGE_BASE_URL}{rmovie['poster_path']}" if rmovie.get('poster_path') else None
+            recommended_movies.append(rmovie)
+
+    return movie, similar_movies, recommended_movies
 
 
 @app.route("/")
 def read_root():
     df = fetch_current_month_movies_to_df_with_posters(TMDB_API_KEY)
     movies_list = df.to_dict(orient="records") if not df.empty else []
-    return render_template("index.html", movies=movies_list)
+    now_movies = fetch_now_playing_movies(TMDB_API_KEY)
+    user = {"username": session["username"]} if "username" in session else None
+    return render_template(
+        "index.html",
+        movies=movies_list,
+        now_movies=now_movies,
+        user=user,
+        user_id=session.get("user_id", "")
+    )
 
 
-@app.route("/search", methods=["GET", "POST"])
 @app.route("/search_movie", methods=["GET", "POST"])
-def search():
-    query = (
-        request.form.get("query")
-        or request.form.get("movie_name")
-        or request.form.get("search")
-        or request.args.get("query")
-        or request.args.get("q")
-        or ""
-    ).strip()
+@app.route("/search_movie/", methods=["GET", "POST"])
+def search_movie():
+    movie_id = request.args.get("id") or request.form.get("id")
+    title = (request.args.get("title") or request.form.get("title") or "").strip()
 
-    if not query:
+    if not movie_id and title:
+        search_res = requests.get(
+            "https://api.themoviedb.org/3/search/movie",
+            params={"api_key": TMDB_API_KEY, "query": title},
+            timeout=10
+        )
+        if search_res.status_code == 200 and search_res.json().get("results"):
+            movie_id = search_res.json()["results"][0]["id"]
+
+    if not movie_id:
         return redirect(url_for("read_root"))
 
-    movies_list = search_tmdb_movies(query, TMDB_API_KEY)
-    return render_template("index.html", movies=movies_list, query=query)
+    movie, similar_movies, recommended_movies = get_movie_full_context(movie_id, TMDB_API_KEY)
+    if not movie:
+        return redirect(url_for("read_root"))
+
+    return render_template(
+        "movie_details.html",
+        movie=movie,
+        movies=similar_movies,
+        moviesr=recommended_movies
+    )
 
 
-@app.route("/movie/<int:movie_id>")
-@app.route("/movie_details/<int:movie_id>")
-@app.route("/movie_details")
-@app.route("/movie_details.html")
-def movie_details(movie_id=None):
-    if movie_id is None:
-        movie_id = request.args.get("id") or request.args.get("movie_id")
-
-    movie = fetch_movie_details(movie_id, TMDB_API_KEY) if movie_id else None
-    return render_template("movie_details.html", movie=movie)
+@app.route("/toggle-like", methods=["POST"])
+def toggle_like():
+    return ("", 204)
 
 
 @app.route('/users', methods=['GET'])
@@ -229,4 +255,3 @@ def index():
 
 if __name__ == '__main__':
     app.run(debug=True)
-
