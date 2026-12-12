@@ -79,7 +79,7 @@ if st.session_state.deconnexion :
 
 repertoir_fichier = os.path.dirname(__file__)
 # st.write(repertoir_fichier)
-chatbot_tiny_logo = Image.open(f'{repertoir_fichier}\\floox.png')
+chatbot_tiny_logo = Image.open(os.path.join(repertoir_fichier, "floox.png"))
 st.session_state.image_open = chatbot_tiny_logo
 st.image(chatbot_tiny_logo) 
 # st.header("NETFLOOX")
